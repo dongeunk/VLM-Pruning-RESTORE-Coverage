@@ -1,53 +1,90 @@
 # Coverage-Based Anchor Token Selection for Visual Token Merging
 
-This controlled study transfers vision-only coverage from an earlier [ZOO-Prune × Coverage study](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) to visual token merging. The three merging variants share DivPrune, the candidate set, raw-cosine assignment, averaging, lower-median positions, and dilution correction through attention calibration.
+[한국어](README_KO.md) · [Method](docs/METHOD.md) · [Results](docs/RESULTS.md) · [Reproduce](docs/REPRODUCE.md)
 
-## Methods
+An independent study of whether broader visual coverage at the Anchor selection step improves both feature preservation and VLM task performance. The controlled comparison adapts RESTORE to **TinyLLaVA 1.4B** and holds the rest of its merging pipeline fixed.
 
-- **M0 Full** retains 576 Post-projector tokens. **M1 DivPrune** retains K tokens.
-- **M2 RESTORE-Code** uses the pinned public anchor rule with Rⱼ < Rᵢ.
-- **M3 RESTORE-Paper** independently implements Equation 6’s direction Rⱼ > Rᵢ and adopts Dᵢ=1 for empty rows.
-- **M4 RESTORE-Coverage** greedily adds K/2 columns of the row-softmax cosine matrix, τ=0.2, to maximize the mean row-wise maximum.
+## Key findings
 
-All merging methods directly retain K/2 tokens first and assign the complement to K/2 anchors. [Algorithm details](docs/METHOD.md)
+| Token budget | Coverage relative to Full | Observed gains in the prespecified primary comparisons |
+|---|---:|---|
+| **64** | **93.68%** | +5.14 pp vs RESTORE-Code, +6.11 pp vs RESTORE-Paper |
+| **128** | **95.68%** | +4.67 pp vs RESTORE-Code, +2.73 pp vs RESTORE-Paper |
 
-![Pipeline overview](figures/01_pipeline.png)
+- **Inference.** Three of four primary comparisons were significant after Holm correction. The K128 comparison with RESTORE-Paper had adjusted p = 0.05299.
+- **Feature preservation.** Mean reconstruction error fell by **24.2–28.0%** across the four comparisons. It decreased for **679 of 679 images in each comparison**.
+- **Trade-offs.** Actual-size Weighted Hausdorff distance increased and some rare tokens had higher reconstruction error. Image-level error changes were weakly associated with answer-score changes.
 
-## Results
+The headline percentages average the three benchmark scores relative to Full. The gains are percentage-point differences in that average.
 
-On TinyLLaVA 1.4B, the fixed cohort comprised 79 images and 474 questions from a COCO-based POPE-style subset, 300 GQA images/questions, and 300 TextVQA images/questions. All 9,666 conditions were generated anew. Scores are percentages. The final column averages the three scores relative to Full.
+## Research motivation
 
-| Method / K | POPE F1 | GQA Acc. | TextVQA Acc. | Avg. relative to Full |
-|---|---:|---:|---:|---:|
-| M0 | 75.20 | 66.67 | 43.73 | 100.00 |
-| M1-64 | 70.96 | 58.00 | 31.50 | 84.46 |
-| M2-64 | 69.93 | 64.33 | 33.30 | 88.54 |
-| M3-64 | 69.62 | 62.00 | 33.73 | 87.57 |
-| M4-64 | 70.12 | 66.00 | 38.83 | 93.68 |
-| M1-128 | 70.89 | 62.33 | 33.63 | 88.22 |
-| M2-128 | 70.76 | 64.00 | 36.27 | 91.01 |
-| M3-128 | 70.66 | 66.33 | 37.33 | 92.94 |
-| M4-128 | 71.30 | 66.00 | 40.77 | 95.68 |
+RESTORE ranks candidates by **representativeness × discriminativeness**. Representativeness sums a candidate's cosine similarity with the candidate pool. Discriminativeness discounts a candidate with a close neighbor in the selected comparison direction. MMTok's coverage objective instead measures how well a *set* of selected anchors covers the pool. This study extends the vision-only coverage used in an earlier pruning project to merging. It asks whether better coverage preserves more feature information and whether those changes carry through to task performance. [Prior pruning project](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) · [MMTok](https://arxiv.org/abs/2508.18264v2)
 
-Planned M4 gains over M2 and M3 were +5.14 and +6.11 points at K64, and +4.67 and +2.73 points at K128. Three comparisons passed Holm correction. M4 versus M3 at K128 had adjusted p=0.05299. [Scores and CIs](results/scores.csv) · [Paired tests](results/paired_tests.csv)
+## Methodology
 
-Mean reconstruction error fell by 24.2–28.0% and was lower on all 679 images in both budgets and both comparisons. P95 and group-size Gini also fell on average. Size-weighted Hausdorff distance rose while its fixed-denominator variants fell. Some rare-feature errors increased. Feature differences correlated weakly with changes in image-level answer scores. [Hausdorff diagnostic](results/hausdorff_sensitivity.csv) · [Correlations](results/feature_correlations.csv)
+![K64 merging pipeline](figures/refined/en/01_pipeline.png)
 
-K64 TextVQA was the sole Holm-significant benchmark-level comparison, with M4 gaining 5.53 points over M2. Independent median E2E latency was 5,127 ms for Full and 2,059 / 2,548 ms for M4 at K64 / K128. [Detailed results and figures](docs/RESULTS.md)
+At K64, DivPrune retains 32 of the 576 tokens directly. The pool contains the remaining 544 candidates, **including** the 32 that become anchors. The other **512** candidates are assigned using raw cosine. Merging yields 32 representatives, giving 64 output tokens with the directly retained set. Each anchor stays in its own group. In M2–M4, initial pruning, budgets, Anchor counts, assignments, weighted averaging, position retention and attention calibration use the same rules.
 
-## Reproduce
+| Arm | Method | Selection rule |
+|---|---|---|
+| M0 | Full | Keep all 576 tokens |
+| M1 | DivPrune | Retain K tokens using DivPrune |
+| M2 | RESTORE-Code | Rank by R × D with comparisons against lower representativeness, Rⱼ < Rᵢ |
+| M3 | RESTORE-Paper | Rank by R × D with Equation (6)'s direction, Rⱼ > Rᵢ |
+| M4 | RESTORE-Coverage | Greedily add anchors with the largest gain in mean row-wise softmax coverage |
 
-The tested environment used Python 3.11.15, PyTorch 2.13.0+cu126, Transformers 5.15.1, FP16, and an NVIDIA GTX 1660 SUPER 6GB. Use the matching platform build of PyTorch and the dependencies in [requirements.txt](requirements.txt).
+![RESTORE comparison masks and the Coverage rule](figures/refined/en/02_selectors.png)
+
+The M2 direction follows the pinned public code. M3 is this study's implementation of the paper direction, with an explicit D = 1 for empty comparison rows. The authors' original run code and intent were not verified. [Equations, ties and edge cases](docs/METHOD.md) · [Official RESTORE commit](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e)
+
+## Experimental setup and main results
+
+**679 images · 1,074 questions · 9,666 conditions.** The fixed cohort comprised a COCO-based POPE-style subset (79 images / 474 questions), GQA (300 / 300), and TextVQA (300 / 300). The study used TinyLLaVA 1.4B, FP16 inference, FP32 Anchor scores, batch size 1, seed 42 and GTX 1660 SUPER 6GB. [Settings and checkpoint pin](configs/experiment.json)
+
+| Method | K | POPE-style F1 (%) | GQA Acc. (%) | TextVQA Acc. (%) | Avg. relative to Full (%) |
+|---|---:|---:|---:|---:|---:|
+| M0 Full | 576 | 75.20 | 66.67 | 43.73 | 100.00 |
+| M1 DivPrune | 64 | 70.96 | 58.00 | 31.50 | 84.46 |
+| M2 RESTORE-Code | 64 | 69.93 | 64.33 | 33.30 | 88.54 |
+| M3 RESTORE-Paper | 64 | 69.62 | 62.00 | 33.73 | 87.57 |
+| **M4 RESTORE-Coverage** | **64** | **70.12** | **66.00** | **38.83** | **93.68** |
+| M1 DivPrune | 128 | 70.89 | 62.33 | 33.63 | 88.22 |
+| M2 RESTORE-Code | 128 | 70.76 | 64.00 | 36.27 | 91.01 |
+| M3 RESTORE-Paper | 128 | 70.66 | 66.33 | 37.33 | 92.94 |
+| **M4 RESTORE-Coverage** | **128** | **71.30** | **66.00** | **40.77** | **95.68** |
+
+![Full-relative score by token budget](figures/refined/en/03_relative.png)
+
+![Absolute benchmark scores](figures/refined/en/04_benchmarks.png)
+
+[Scores with intervals](results/scores.csv) · [Statistics and POPE diagnostic](docs/RESULTS.md)
+
+## Statistical and feature analysis
+
+The study uses 10,000 paired image bootstrap draws and a two-sided paired permutation test. Holm correction was applied separately to four primary and 12 secondary comparisons. Of the secondary comparisons, only **K64 TextVQA M4 vs M2** was significant after correction (+5.53 pp). On the POPE-style subset, Coverage had high recall and a much lower specificity than Full. Positive-response bias makes F1 alone insufficient for interpreting hallucination suppression. [Paired tests, CIs and POPE breakdown](docs/RESULTS.md)
+
+![Mean cosine reconstruction error](figures/refined/en/05_mean_error.png)
+
+Actual-size Weighted Hausdorff distance increased. The direction reversed when the same representatives were evaluated with every group size fixed to 1 or 576/K. The largest absolute Spearman correlation between changes in mean reconstruction error and answer score across the four **pooled 679-image** comparisons was **0.042**. [Tail errors, rare features, correlations and size weighting](docs/RESULTS.md)
+
+## Inference efficiency and limitations
+
+Independent median end-to-end latency was **5,127 ms** for Full and **2,059 / 2,548 ms** for Coverage at K64 / K128. This comparison measures the entire token reduction path. Coverage Anchor selection takes longer than the two RESTORE selection rules in the timing probe.
+
+The evidence covers one checkpoint and a fixed cohort, including a local COCO-based POPE-style subset. The study did not directly reproduce RESTORE's original model runs, establish the causal role of rare features, isolate SDPA's internal calibration overhead, or verify cross-model and video/VLA generalization. [Efficiency and limitations](docs/RESULTS.md)
+
+## Reproduction
 
 ~~~bash
+python -B -m scripts.quick_start
 python -B -m unittest discover -s tests -v
 python -B -m scripts.verify_results
 ~~~
 
-From the published aggregate tables, the verification command recalculates the headline scores, all 80 method-by-metric differences, and Holm adjustments from the reported raw p-values. Paired bootstrap intervals and permutation p-values were independently regenerated locally using the withheld image-level blocks. Full inference in a separate environment remains unverified. [Reproduction guide](docs/REPRODUCE.md)
+Quick Start uses synthetic CPU data and requires no model or dataset. The published aggregate tables reproduce score arithmetic, observed deltas and Holm adjustments. The full bootstrap and permutation trace requires separately authorized paired blocks. Independent end-to-end GPU reproduction remains unverified. [Reproduction levels and general aggregation](docs/REPRODUCE.md)
 
-## Scope and sources
+## References and acknowledgments
 
-These results concern one checkpoint and one fixed evaluation cohort. The implementation uses its RoPE dimension and common FP32 anchor scores. Cross-model or video/VLA generalization, the causal role of rare features, and the calibration overhead inside SDPA remain unverified. The observed direction difference is between the pinned public code and the paper equation. Access to the authors’ original experiment code and intent was unavailable.
-
-[RESTORE paper](https://arxiv.org/abs/2606.01711v2) · [Pinned RESTORE implementation](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e) · [MMTok paper](https://arxiv.org/abs/2508.18264v2) · [License notices](THIRD_PARTY_NOTICES.md) · [한국어 README](README_KO.md)
+[RESTORE paper](https://arxiv.org/abs/2606.01711v2) · [Pinned RESTORE code](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e) · [MMTok paper](https://arxiv.org/abs/2508.18264v2) · [Pinned MMTok code](https://github.com/Ironieser/MMTok/tree/8e2686836ed5bbe05d064f1d1c20e50c73c70b94) · [License and attribution](THIRD_PARTY_NOTICES.md)

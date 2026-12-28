@@ -26,27 +26,64 @@ def parse_csv(path):
     with path.open(newline="",encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
 
-def get_arrays(path):
-    rows=parse_csv(path)
-    records={(r["dataset"],int(r["ordinal"]),r["arm"]):r for r in rows}
-    if len(records)!=len(rows) or len(rows)!=679*9:
-        raise ValueError("Image score blocks are incomplete or duplicated")
-    for b,n in zip(BENCHMARKS,(79,300,300)):
-        cols=["tp","fp","fn","tn"] if b=="POPE" else ["score","n"]
-        data=np.array([[[float(records[b,i,a][f]) for f in cols] for a in ARMS] for i in range(n)])
-        if not np.all(data.sum(-1)==6) and b=="POPE":
-            raise ValueError("Expected six POPE questions per image and method")
-        if b!="POPE" and not np.all(data[...,1]==1):
-            raise ValueError("Expected one question per image and method")
+def get_arrays(path, study=True):
+    """Return paired arrays in fixed benchmark order and numeric ordinal order."""
+    columns={"dataset","ordinal","arm","n","score","tp","fp","fn","tn"}
+    with path.open(newline="",encoding="utf-8-sig") as stream:
+        reader=csv.DictReader(stream)
+        if not reader.fieldnames or not columns.issubset(reader.fieldnames):
+            raise ValueError(f"Missing input columns: {sorted(columns-set(reader.fieldnames or []))}")
+        records={}
+        for line,row in enumerate(reader,2):
+            try:
+                benchmark,arm=row["dataset"],row["arm"]
+                ordinal=int(row["ordinal"])
+                n=int(row["n"])
+                if benchmark not in BENCHMARKS or arm not in ARMS or ordinal<0 or n<1:
+                    raise ValueError("Unknown dataset or arm, negative ordinal, or nonpositive n")
+                identity=(benchmark,ordinal,arm)
+                if identity in records:
+                    raise ValueError(f"Duplicate image-arm row {identity}")
+                if benchmark=="POPE":
+                    counts=tuple(int(row[f]) for f in ("tp","fp","fn","tn"))
+                    if any(v<0 for v in counts) or sum(counts)!=n:
+                        raise ValueError("Invalid POPE confusion totals")
+                    records[identity]=counts
+                else:
+                    score=float(row["score"])
+                    if not np.isfinite(score) or not 0<=score<=n:
+                        raise ValueError("Invalid score sum")
+                    records[identity]=(score,n)
+            except (TypeError,ValueError) as error:
+                raise ValueError(f"Input row {line}: {error}") from error
+    for b,expected_n in zip(BENCHMARKS,(79,300,300)):
+        ids=sorted({i for benchmark,i,_ in records if benchmark==b})
+        if not ids or (study and ids!=list(range(expected_n))):
+            raise ValueError(f"{b}: missing images or image count/ordinals differ from the study")
+        missing=[(i,a) for i in ids for a in ARMS if (b,i,a) not in records]
+        if missing:
+            raise ValueError(f"{b}: missing paired observations, first missing {missing[0]}")
+        data=np.array([[records[b,i,a] for a in ARMS] for i in ids],dtype=float)
+        if b=="POPE":
+            positives=data[...,0]+data[...,2]
+            negatives=data[...,1]+data[...,3]
+            if np.any(positives!=positives[:,:1]) or np.any(negatives!=negatives[:,:1]):
+                raise ValueError("POPE: truth counts must match across arms on every image")
+            if study and np.any(data.sum(-1)!=6):
+                raise ValueError("Expected six POPE questions per study image and method")
+        else:
+            n=data[...,1]
+            if np.any(n!=n[:,:1]) or (study and np.any(n!=1)):
+                raise ValueError(f"{b}: question counts differ across arms or from the study protocol")
         yield b,data
 
-def observations(path):
+def observations(path, study=True):
     rng_boot=np.random.default_rng(42)
     rng_swap=np.random.default_rng(42)
     point={}
     boot={}
     null={pair:[] for pair in CORE}
-    for b,data in get_arrays(path):
+    for b,data in get_arrays(path,study):
         n=data.shape[0]
         repeat=10000
         picks=rng_boot.integers(0,n,size=(repeat,n))
@@ -60,6 +97,9 @@ def observations(path):
             i,j=map(ARMS.index,pair)
             swap=flip@(data[:,i,:]-data[:,j,:])
             null[pair].append(measure(b,true[i]-swap)-measure(b,true[j]+swap))
+    for b in BENCHMARKS:
+        if point[b][0]==0 or np.any(boot[b][:,0]==0):
+            raise ValueError(f"{b}: relative performance is undefined for a zero Full score in the cohort or a bootstrap draw")
     point["relative"]=np.mean([100*point[b]/point[b][0] for b in BENCHMARKS],axis=0)
     boot["relative"]=np.mean([100*boot[b]/boot[b][:,:1] for b in BENCHMARKS],axis=0)
     score_rows=[dict(arm=a,**{b:float(v[i]) for b,v in point.items()}) for i,a in enumerate(ARMS)]
@@ -116,19 +156,30 @@ def export(path,rows):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--reference",default=Path("results"),type=Path)
+    p.add_argument("--mode",choices=["study","general"],default="study",help="Study mode verifies the archived reference")
+    p.add_argument("--reference",type=Path,help="Reference directory in study mode (default: results)")
     p.add_argument("--blocks",required=True,type=Path,help="Path to externally authorized paired image blocks")
     p.add_argument("--output",required=True,type=Path)
     cfg=p.parse_args()
-    with threadpool_limits(limits=2):
-        scores,tests=observations(cfg.blocks)
-    e=check_rows(scores,parse_csv(cfg.reference/"scores.csv"),["arm"],[*BENCHMARKS,"relative"])
-    f=check_rows(tests,parse_csv(cfg.reference/"paired_tests.csv"),["left","right","metric"],
-                 ["delta","low","high","p_raw","p_holm"])
+    if cfg.mode=="general" and cfg.reference is not None:
+        p.error("--reference is supported only in study mode")
+    try:
+        with threadpool_limits(limits=2):
+            scores,tests=observations(cfg.blocks,study=cfg.mode=="study")
+        if cfg.mode=="study":
+            reference=cfg.reference or Path("results")
+            e=check_rows(scores,parse_csv(reference/"scores.csv"),["arm"],[*BENCHMARKS,"relative"])
+            f=check_rows(tests,parse_csv(reference/"paired_tests.csv"),["left","right","metric"],
+                         ["delta","low","high","p_raw","p_holm"])
+    except (OSError,ValueError) as error:
+        p.exit(1,f"{error}\n")
     cfg.output.mkdir(parents=True,exist_ok=True)
     export(cfg.output/"scores-recomputed.csv",scores)
     export(cfg.output/"tests-recomputed.csv",tests)
-    print(f"PASS 9 arms, 80 pair-by-metric rows; max score error {e:.3g}; max test error {f:.3g}")
+    if cfg.mode=="study":
+        print(f"PASS 9 arms, 80 pair-by-metric rows; max score error {e:.3g}; max test error {f:.3g}")
+    else:
+        print("Computed 9 arms and 80 pair-by-metric rows for the supplied paired blocks.")
 
 if __name__=="__main__":
     main()
