@@ -1,0 +1,6 @@
+﻿id,judgment,evidence
+H1,Supported,두 예산·두 대조 모두 679장 전체에서 실제 할당 평균 cosine 오차가 줄었다.
+H2,Not Supported,가중 거리는 두 예산·두 대조 평균에서 증가했다. 공통 분모의 비가중 거리는 감소했다.
+H3,Partially Supported,"Holm 보정 후 주 비교의 유의한 개선 3개, 악화 0개다. 주 지표는 Full 대비 평균 상대 성능이다."
+H4,Inconclusive,벤치마크별 관측 차이 부호가 다른 대조 1개. 이미지 점수의 예산 간 차이 탐색에서 0을 제외한 개별 CI 0/6개.
+H5,Supported,전체 평균 오차가 낮아지면서 일부 이미지의 희소 특징 오차가 증가했다. K128의 M4−M2에서도 같은 방향이었다.

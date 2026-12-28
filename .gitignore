@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+reproduced/
+*.npy
+*.npz
+*.sqlite*
+*.safetensors
+*.pt
+*.pth
+.env
+
+# Local environments, raw inputs and generated files
+.vscode/
+.idea/
+*.log
+*.tmp
+.env.*
+envs/
+data/
+cache/
+runs/
+**/task-blocks.csv

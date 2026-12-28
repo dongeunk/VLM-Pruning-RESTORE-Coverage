@@ -1,0 +1,31 @@
+{
+  "model": "bczhou/tiny-llava-v1-hf",
+  "revision": "70f28eb22f0265a8a41858f6aebc1928cedd53eb",
+  "restore_commit": "38b952518ca5aa8f2e6e3770796cff8c7d32258e",
+  "tokens": 576,
+  "post_dim": 2048,
+  "budgets": [
+    64,
+    128
+  ],
+  "gamma": 0.5,
+  "temperature": 0.2,
+  "c": 2,
+  "seed": 42,
+  "dtype": "FP16",
+  "anchor_dtype": "FP32",
+  "batch": 1,
+  "backend": "SDPA",
+  "do_sample": false,
+  "max_new_tokens": {
+    "POPE": 16,
+    "GQA": 16,
+    "TextVQA": 24
+  },
+  "bootstrap": 10000,
+  "permutation": 10000,
+  "rope": {
+    "theta": 10000,
+    "head_dimension": 64
+  }
+}
