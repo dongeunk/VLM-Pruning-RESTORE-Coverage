@@ -1,8 +1,8 @@
-# 시각 토큰 병합의 정보 보존을 위한 Coverage 기반 Anchor Token 선택 연구
+# Visual Token Merging의 정보 보존을 위한 Coverage 기반 Anchor Token 선택 연구
 
-[English](README.md) · [방법](docs/METHOD.md) · [분석 결과](docs/RESULTS.md) · [재현 안내](docs/REPRODUCE.md)
+[English](README_EN.md) · [방법](docs/METHOD.md) · [분석 결과](docs/RESULTS.md) · [재현 안내](docs/REPRODUCE.md)
 
-Anchor 선택에서 시각 특징을 더 넓게 대표하면 병합 후 정보 보존과 실제 VLM 성능이 나아지는지 살펴본 개인 연구다. **TinyLLaVA 1.4B**에 RESTORE를 이식하고, 공통 병합 경로에서 Anchor 선택 기준의 효과를 비교했다.
+Coverage 기반 Anchor Token 선택이 Token Merging 과정의 정보 손실을 줄이고 실제 VLM 추론 성능을 개선하는지 검증한 개인 연구다. **TinyLLaVA 1.4B**에 RESTORE를 이식하고, 공통 병합 경로에서 Anchor 선택 기준의 효과를 비교했다.
 
 ## 핵심 결과
 
@@ -19,13 +19,13 @@ Anchor 선택에서 시각 특징을 더 넓게 대표하면 병합 후 정보 �
 
 ## 연구 동기
 
-RESTORE의 **대표성 × 구별성**은 후보 하나에 점수를 매긴다. 대표성은 전체 후보와의 cosine 유사도를 더하고, 구별성은 비교 방향에 있는 유사한 이웃이 가까울수록 낮아진다. MMTok의 **Coverage**는 선택한 Anchor 집합이 후보 전체를 얼마나 대표하는지 평가한다. 이전 토큰 제거 연구의 Vision–Vision Coverage를 병합에 적용해 정보 손실 감소와 실제 과제 성능 개선을 각각 검증했다. [이전 개인 연구](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) · [MMTok](https://arxiv.org/abs/2508.18264v2)
+RESTORE의 **Representativeness × Discriminativeness**는 각 후보 Token에 점수를 매긴다. Representativeness(대표성)는 전체 후보와의 Cosine Similarity를 더하고, Discriminativeness(구별성)는 비교 대상 중 유사한 이웃이 가까울수록 낮아진다. MMTok의 **Coverage**는 선택한 Anchor 집합이 후보 전체를 얼마나 대표하는지 평가한다. 이전 Visual Token Pruning 연구의 Vision–Vision Coverage를 Token Merging에 적용해 정보 손실 감소와 실제 과제 성능 개선을 각각 검증했다. [이전 개인 연구](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) · [MMTok](https://arxiv.org/abs/2508.18264v2)
 
 ## 방법
 
 ![K64 시각 토큰 병합 과정](figures/refined/ko/01_pipeline.png)
 
-K64에서는 576개 중 32개를 DivPrune으로 직접 보존한다. 나머지 544개가 후보 집합이며 **선택되는 Anchor 32개도 여기에 포함된다.** 나머지 **512개**를 raw cosine으로 배정하면 직접 보존 32개와 병합 대표 32개가 남는다. Anchor는 자기 그룹에 속한다. M2~M4에서 초기 Pruning, 토큰 예산 배분, Anchor 개수, 배정, 가중 평균, 위치 보존, Attention Calibration의 규칙을 공유한다.
+K64에서는 576개 중 32개를 DivPrune으로 직접 보존한다. 나머지 544개가 후보 집합이며 **선택되는 Anchor 32개도 여기에 포함된다.** 나머지 **512개**는 Raw Cosine Similarity를 기준으로 Anchor에 배정(Assignment)된다. Weighted Average로 병합하면 직접 보존 Token 32개와 병합 Token 32개가 남는다. Anchor는 자기 그룹에 속한다. M2~M4에서 초기 Pruning, Token 예산 배분, Anchor 개수, Assignment, Weighted Average, Position Retention, Attention Calibration의 규칙을 공유한다.
 
 | 조건 | 방법 | 선택 규칙 |
 |---|---|---|
@@ -63,11 +63,11 @@ M2는 고정 공개 코드의 방향을 따랐다. M3는 논문 방향을 적용
 
 ## 통계 및 특징 보존
 
-이미지 단위 Paired Bootstrap 10,000회와 양측 대응 순열 검정을 사용했다. Holm 보정은 주 비교 4개와 보조 비교 12개에 각각 적용했다. 보조 비교 중 유의한 것은 **K64 TextVQA의 M4−M2**(+5.53%p)였다. POPE-style에서는 Coverage의 Recall이 높았지만 특이도가 Full보다 낮았다. Yes에 치우친 응답을 고려하면 F1 하나로 환각 억제를 해석하기 어렵다. [신뢰구간과 p값, POPE 세부 지표](docs/RESULTS.md)
+이미지 단위 Paired Bootstrap 10,000회와 양측 Paired Permutation Test을 사용했다. Holm 보정은 주 비교 4개와 보조 비교 12개에 각각 적용했다. 보조 비교 중 유의한 것은 **K64 TextVQA의 M4−M2**(+5.53%p)였다. POPE-style에서는 Coverage의 Recall이 높았지만 Specificity가 Full보다 낮았다. Yes에 치우친 응답을 고려하면 F1 하나로 환각 억제를 해석하기 어렵다. [신뢰구간과 p값, POPE 세부 지표](docs/RESULTS.md)
 
 ![평균 cosine 재구성 오차](figures/refined/ko/05_mean_error.png)
 
-실제 그룹 크기를 사용한 가중 거리는 증가했고, 같은 병합 특징의 그룹 크기를 1이나 576/K로 고정하면 방향이 반전됐다. 네 비교에서 **679장 통합 분석**의 평균 재구성 오차 변화와 응답 점수 변화 간 Spearman 절댓값은 최대 **0.042**였다. [꼬리 오차, 희소 특징, 상관 및 분모 진단](docs/RESULTS.md)
+실제 그룹 크기를 사용한 Weighted Hausdorff Distance는 증가했고, 같은 병합 특징의 그룹 크기를 1이나 576/K로 고정하면 방향이 반전됐다. 네 비교에서 **679장 통합 분석**의 평균 재구성 오차 변화와 응답 점수 변화 간 Spearman 절댓값은 최대 **0.042**였다. [꼬리 오차, 희소 특징, 상관 및 분모 진단](docs/RESULTS.md)
 
 ## 추론 효율과 한계
 
@@ -83,7 +83,7 @@ python -B -m unittest discover -s tests -v
 python -B -m scripts.verify_results
 ~~~
 
-Quick Start는 합성 특징만 사용하는 CPU 예제다. 공개 집계 CSV에서 성능·차이·Holm 보정을 검산할 수 있다. 전체 Bootstrap·순열 검정을 재현하려면 권한을 확보한 이미지별 대응 자료를 별도로 준비해야 한다. 별도 환경의 전체 GPU 재현은 미검증이다. [재현 범위와 일반 집계](docs/REPRODUCE.md)
+Quick Start는 합성 특징만 사용하는 CPU 예제다. 공개 집계 CSV에서 성능·차이·Holm 보정을 검산할 수 있다. 전체 Paired Bootstrap·Permutation Test을 재현하려면 권한을 확보한 이미지별 대응 자료를 별도로 준비해야 한다. 별도 환경의 전체 GPU 재현은 미검증이다. [재현 범위와 일반 집계](docs/REPRODUCE.md)
 
 ## 참고 및 출처
 
