@@ -23,9 +23,9 @@ TinyLLaVA 1.4B를 사용하여 고정 평가 표본 **679장 / 1,074문항 / 9,6
 
 ## POPE-style 세부 분석
 
-COCO 기반 **POPE-style 부분집합**으로, Yes 정답 237개와 No 정답 237개를 포함한다. 표의 지표 중 문항 수 및 혼동행렬을 제외한 값은 백분율이다. Specificity는 TN/(TN+FP), Yes 응답 비율은 (TP+FP)/474로 계산한다.
+COCO 기반 **POPE-style 부분집합**으로, Yes 정답 237개와 No 정답 237개를 포함한다. 표의 지표 중 문항 수 및 혼동행렬을 제외한 값은 백분율이다. Specificity는 TN/(TN+FP), Yes 판정 비율은 (TP+FP)/474로 계산한다. 이는 기존 Heuristic으로 Yes로 판정된 응답의 비율이며, 실제로 문자 그대로 Yes라고 출력한 응답만을 의미하지는 않는다.
 
-| 조건 | Accuracy | Precision | Recall | F1 | Specificity | Yes 비율 | TP | FP | FN | TN | 엄격 파싱 실패 |
+| 조건 | Accuracy | Precision | Recall | F1 | Specificity | Yes 판정 비율 | TP | FP | FN | TN | 엄격 파싱 실패 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | M0 | 67.30 | 60.57 | 99.16 | 75.20 | 35.44 | 81.86 | 235 | 153 | 2 | 84 | 0 |
 | M1-64 | 59.07 | 54.99 | 100.00 | 70.96 | 18.14 | 90.93 | 237 | 194 | 0 | 43 | 5 |
@@ -45,7 +45,13 @@ COCO 기반 **POPE-style 부분집합**으로, Yes 정답 237개와 No 정답 23
 
 ## 특징 보존, 희소 특징 및 Anchor 중복도
 
-재구성 오차(Reconstruction Error)는 각 원본 Token과 실제 배정된 병합 Feature 간의 Cosine Distance다. 평균, P95, P99를 이미지별로 계산한 뒤 679장에 대해 평균했다. 희소 Token(Rare Token)은 자기 자신을 제외했을 때 최근접 이웃과의 Cosine Similarity가 가장 낮은 하위 5% 후보로 정의한다. Group-size Gini는 병합 그룹 간 Size의 집중도를 나타내며, 낮을수록 Size가 고르게 분포함을 의미한다.
+재구성 오차(Reconstruction Error)는 각 원본 Token과 실제 배정된 병합 Feature 간의 Cosine Distance다. 이미지 하나의 원본 Feature를 $x_i$, 병합 후 대표 Feature를 $\hat{x}_{a(i)}$, 원본 Token 수를 $N=576$, 실제 배정된 대표 Token의 인덱스를 $a(i)$로 두면 평균 재구성 오차는 다음과 같다.
+
+$$
+E_{\mathrm{mean}}=\frac{1}{N}\sum_{i=1}^{N}\left(1-\cos(x_i,\hat{x}_{a(i)})\right).
+$$
+
+이 지표는 각 원본 Token이 실제로 배정된 그룹의 대표 Feature와 얼마나 다른지 측정한다. 평균, P95, P99를 이미지별로 계산한 뒤 679장에 대해 평균했다. 희소 Token(Rare Token)은 자기 자신을 제외했을 때 최근접 이웃과의 Cosine Similarity가 가장 낮은 하위 5% 후보로 정의한다. Group-size Gini는 병합 그룹 간 Size의 집중도를 나타내며, 낮을수록 Size가 고르게 분포함을 의미한다.
 
 | K | 조건 | 평균 오차 | P95 | P99 | Group-size Gini | 희소 특징 평균 오차 | Weighted Hausdorff |
 |---:|---|---:|---:|---:|---:|---:|---:|
@@ -56,11 +62,24 @@ COCO 기반 **POPE-style 부분집합**으로, Yes 정답 237개와 No 정답 23
 | 128 | M3 | 0.077887 | 0.221242 | 0.372830 | 0.603109 | 0.099834 | 0.008311 |
 | 128 | M4 | 0.059025 | 0.166017 | 0.219520 | 0.540594 | 0.127518 | 0.009003 |
 
-M4의 평균 재구성 오차는 **24.2~28.0%** 감소했으며, 네 가지 평균 오차 비교에서 모두 **679장 개선 / 0장 동률 / 0장 악화**를 기록했다. P95·P99 및 Group-size Gini도 평균적으로 감소했지만 희소 Token의 결과는 달랐다. K128의 M4−M2 비교에서는 463장에서 일반 특징 오차가 감소하는 동시에 희소 특징 오차가 증가했다. 희소 Token은 Feature Space에서 정의되므로 특정 Token의 오차가 실제 응답 변화를 일으켰다고 결론 내릴 수 없다.
+M4의 평균 재구성 오차는 **24.2~28.0%** 감소했으며, 네 가지 평균 오차 비교에서 모두 **679장 개선 / 0장 동률 / 0장 악화**를 기록했다. P95·P99 및 Group-size Gini도 평균적으로 감소했다. 다만 전체 Feature의 보존 개선이 희소 Feature의 보존까지 보장하지는 않았다.
+
+| K | 비교 | 전체 평균 오차 변화율 | 희소 특징 평균 오차 변화율 | 희소 오차 개선 | 희소 오차 악화 |
+|---:|---|---:|---:|---:|---:|
+| 64 | M4−M2 | −27.96% | −0.29% | 317장 (46.7%) | 362장 (53.3%) |
+| 64 | M4−M3 | −24.31% | +10.21% | 165장 (24.3%) | 514장 (75.7%) |
+| 128 | M4−M2 | −26.78% | +13.28% | 216장 (31.8%) | 463장 (68.2%) |
+| 128 | M4−M3 | −24.22% | +27.73% | 154장 (22.7%) | 525장 (77.3%) |
+
+변화율은 비교 기준의 이미지 평균 오차를 분모로 계산한 상대 변화율이며, 음수는 오차 감소를 의미한다. 네 비교 모두 679장 기준이고 희소 오차의 동률은 0장이다. 공개된 희소 오차 대응 차이의 개별 95% CI는 K64 M4−M2에서 0을 포함하고, 나머지 세 비교에서는 양의 영역에 있다. 이는 탐색적 Feature 분석의 개별 구간으로, 추론 성능의 사전 지정 Holm 보정 검정과 구분해야 한다.
+
+특히 K128 M4−M2에서는 463장 모두 전체 평균 오차가 감소하면서 희소 특징 오차가 증가했다. Coverage가 후보 집합 전체의 정보를 고르게 대표하는 데 유리하더라도 일부 독특한 Feature가 병합 과정에서 희석될 수 있다는 Trade-off를 보여준다. 다만 희소 Token은 Feature Space에서 정의되므로 해당 정보의 손실이 특정 응답 변화의 원인이라고 단정할 수 없다.
 
 Anchor 중복도는 같은 이미지와 Token 예산 내에서 측정했다. 평균 Jaccard Similarity는 M4−M2의 경우 K64 0.0214, K128 0.0941이었고, M4−M3는 각각 0.0169, 0.0579였다. [이미지별 오차의 평균](../results/feature_preservation_summary.csv) · [대응 차이, 95% CI 및 이미지 수](../results/feature_preservation_comparisons.csv) · [Anchor 중복도](../results/anchor_overlap_summary.csv) · [희소 특징 집계](../results/rare_groups.csv)
 
 ![전체 특징과 희소 특징의 오차 변화](../figures/refined/ko/07_rare.png)
+
+집계 CSV와 그림의 Feature 보존 및 분모 진단 구간은 기존 분석에서 보고된 개별 95% CI다. 추론 성능 검정의 Seed 42 및 10,000회 반복 설정과 달리, 이 Feature 분석의 CI 산출 방식(재표집 단위·반복 수·Seed)은 공개 자료만으로 확인할 수 없다. 따라서 기존 구간을 그대로 제시하며 별도의 산출 설정을 추정하거나 새로 계산하지 않았다. 정확한 구간의 재현에는 해당 로컬 분석 설정과 이미지별 자료가 필요하다.
 
 ### 정보 보존과 실제 추론 성능의 상관관계
 
@@ -70,14 +89,51 @@ Anchor 중복도는 같은 이미지와 Token 예산 내에서 측정했다. 평
 
 ## Weighted Hausdorff의 Size 보정 민감도
 
-실제 그룹 Size를 적용한 Weighted Hausdorff Distance는 네 비교에서 **2.08~8.61%** 증가했다. 따라서 H2의 기존 판정인 **Not Supported**를 유지한다. 각 쌍의 거리를 동일한 576/K로 나누면 해당 K에서 가중하지 않은 Hausdorff Distance가 일정한 비율로 축소된다. 이 공통 분모를 사용하거나 모든 Size를 1로 고정한 경우에는 네 비교 모두 Coverage의 거리가 더 작았다. 분모 진단에서는 동일한 병합 대표 Feature를 사용했다. 이 방향 반전은 Size 보정에 대한 지표의 민감도를 보여주며, 어떤 Feature의 변화가 실제 응답 오류를 유발했는지는 확인하지 못했다. [분모 진단](../results/hausdorff_sensitivity.csv) · [기존 가설 판정](../results/hypotheses.csv)
+RESTORE 논문 [식 (13)](https://arxiv.org/abs/2606.01711v2)의 Weighted Hausdorff Distance는 다음과 같이 정의된다.
+
+$$
+h_w(X,Y)=\max_{x\in X}\min_{y_j\in Y}
+\frac{1-\cos(x,y_j)}{s_j}.
+$$
+
+여기서 $X$는 원본 시각 Feature 집합, $Y$는 축소 후 대표 Feature 집합, $s_j$는 각 대표 Feature가 보존하거나 병합한 원본 Token의 수(Size)다. 그룹이 클수록 거리 페널티를 줄이는 것이 분모 가중의 목적이다. 이는 각 원본 Feature의 **실제 배정** 오차를 평균하는 앞선 Reconstruction Error와 달리, Size로 가중한 가장 가까운 대표 Feature와의 거리를 찾은 뒤 최대 거리를 사용하는 단방향 지표다.
+
+본 연구의 공개 집계에서 실제 그룹 Size를 적용한 Weighted Hausdorff Distance는 네 비교에서 **2.08~8.61%** 증가했다. 따라서 H2의 기존 판정인 **Not Supported**를 유지한다. 각 $s_j$를 1로 고정하면 위 정의는 가중하지 않은 단방향 Hausdorff Distance $h(X,Y)$가 된다. 각 $s_j$를 동일한 $576/K$로 고정하면 $h(X,Y)/(576/K)$가 되어 동일한 K에서 모든 거리를 일정 비율로 축소한다. 두 공통 분모 조건에서는 네 비교 모두 Coverage의 거리가 더 작았다. 분모 진단에서는 동일한 병합 대표 Feature를 사용했다. 이 방향 반전은 Size 보정에 대한 지표의 민감도를 보여주며, 어떤 Feature의 변화가 실제 응답 오류를 유발했는지는 확인하지 못했다.
+
+위 수식은 RESTORE 논문의 정의를 명시한 것이다. 본 연구의 비공개 Feature 분석 구현은 공개 저장소에 포함되어 있지 않아 실제 계산 경로를 독립적으로 재검증하지 못했다. [분모 진단](../results/hausdorff_sensitivity.csv) · [기존 가설 판정](../results/hypotheses.csv)
 
 ![실제 Size 가중 및 고정 분모 Hausdorff 비교](../figures/refined/ko/08_hausdorff.png)
 
 ## 추론 효율 및 연구 한계
 
-GTX 1660 SUPER에서 Warm-up 이후 이미지 Cache를 사용하지 않고 벤치마크별 3장을 대상으로 측정한 결과, 독립 요청 End-to-End 지연시간의 중앙값은 Full **5,127 ms**, M4 K64 **2,059 ms**, K128 **2,548 ms**였다. 전체 Token 축소 경로의 속도 향상은 각각 **2.49배 / 2.01배**였다. Coverage의 Anchor 선택 자체는 5.92 / 10.69 ms로, M2와 M3의 약 1.1 ms보다 오래 걸렸다. SDPA 내부 Calibration의 추가 비용은 이 측정에서 별도로 분리하지 않았다. [추론 효율 측정 요약](../results/efficiency_probe_summary.csv)
+GTX 1660 SUPER에서 Warm-up 이후 이미지 Cache를 사용하지 않고 벤치마크별 3장, 총 9장에 대해 측정한 결과, 독립 요청 End-to-End (E2E) 지연시간의 중앙값은 Full **5,127 ms**, M4 K64 **2,059 ms**, K128 **2,548 ms**였다. 전체 Token 축소 경로의 속도 향상은 각각 **2.49배 / 2.01배**였다.
+
+동일 Token 예산에서 비교한 E2E 및 Anchor 선택 단계의 중앙값은 다음과 같다.
+
+| 방법 | K64 E2E (ms) | K128 E2E (ms) | K64 Anchor 선택 (ms) | K128 Anchor 선택 (ms) |
+|---|---:|---:|---:|---:|
+| RESTORE-Code | 2,059 | 2,541 | 1.08 | 1.08 |
+| RESTORE-Paper | 2,041 | 2,539 | 1.06 | 1.07 |
+| RESTORE-Coverage | 2,059 | 2,548 | 5.92 | 10.69 |
+
+Coverage는 기존 선택 방식보다 Anchor 선택 시간이 오래 걸렸으나, 동일한 K에서 E2E 지연시간의 점추정치는 두 RESTORE 방식과 근접했고 평균 상대 성능은 더 높았다. Full 대비 속도 향상에는 Pruning 및 Merging을 포함한 전체 Token 축소 경로의 효과가 포함되어 있어 Coverage 단독의 속도 향상으로 해석할 수 없다. 소규모 Timing Probe이므로 Latency의 통계적 동등성을 입증한 결과는 아니며 SDPA 내부 Calibration의 추가 비용도 별도로 분리하지 않았다. [추론 효율 측정 요약](../results/efficiency_probe_summary.csv)
 
 ![End-to-End 지연시간 및 Anchor 선택 시간](../figures/refined/ko/09_latency.png)
 
 본 연구는 단일 TinyLLaVA 체크포인트 및 고정 평가 표본에 한정된다. 다른 모델, Video, VLA로의 일반화, RESTORE 논문의 원래 모델 실험에 대한 직접 재현, 희소 특징과 특정 응답 변화 사이의 인과관계는 확인하지 못했다. 기존 그래프는 저장소에 보존하며 개선된 그래프는 현재 공개된 집계 CSV의 파일명을 참조한다.
+
+## 연구 결론 및 가설 검증
+
+기존에 정의한 연구 가설의 판정과 근거를 종합하면 다음과 같다. [기존 가설 판정 CSV](../results/hypotheses.csv)
+
+| 가설 | 판정 | 근거 |
+|---|---|---|
+| H1. 평균 재구성 오차 감소 | **Supported** | 두 예산·두 비교에서 679장 모두 평균 오차 감소 |
+| H2. Weighted Hausdorff Distance 감소 | **Not Supported** | 실제 그룹 Size 가중 조건에서는 네 비교 모두 평균 거리 증가 |
+| H3. 실제 VLM 추론 성능 개선 | **Partially Supported** | 주 비교 4개 중 3개 Holm 보정 후 유의, 유의한 악화 0개 |
+| H4. Token 예산 및 벤치마크별 개선 효과 차이 | **Inconclusive** | 탐색적 예산 차이 비교 6개의 개별 CI 모두 0을 포함 |
+| H5. 평균 특징 보존과 희소 특징 보존 간 Trade-off | **Supported (탐색적)** | 전체 평균 오차가 감소하면서 희소 특징 오차가 증가한 이미지 확인 |
+
+동일한 DivPrune, Token 예산 배분, Assignment, Merging, Position Retention 및 Attention Calibration에서 Anchor 선택 기준만 변경한 결과, Coverage는 본 평가 표본에서 두 예산 모두 가장 높은 Full 대비 평균 상대 성능을 기록했다. 모든 이미지의 평균 재구성 오차도 감소했으나, Weighted Hausdorff 및 희소 특징의 보존에서 Trade-off가 나타났다.
+
+따라서 **평균적인 Feature 보존과 실제 VLM 성능의 두 측면에서 각각 긍정적인 결과를 확인했지만, 모든 유형의 정보 손실을 줄였거나 정보 보존 개선이 추론 성능 변화의 직접적인 원인이라고 결론 내릴 수는 없다.** 후속 연구에서는 질문과 관련된 희소 Feature의 보존 및 다른 모델과 독립 평가 표본에서의 일반화 검증이 필요하다.
