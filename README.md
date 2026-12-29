@@ -1,49 +1,49 @@
-# Coverage-Based Anchor Token Selection for Visual Token Merging
+# Visual Token Merging의 정보 보존을 위한 Coverage 기반 Anchor Token 선택 연구
 
-[한국어](README_KO.md) · [Method](docs/METHOD.md) · [Results](docs/RESULTS.md) · [Reproduce](docs/REPRODUCE.md)
+[English](README_EN.md) · [방법](docs/METHOD.md) · [분석 결과](docs/RESULTS.md) · [재현 안내](docs/REPRODUCE.md)
 
-An independent study of whether broader visual coverage at the Anchor selection step improves both feature preservation and VLM task performance. The controlled comparison adapts RESTORE to **TinyLLaVA 1.4B** and holds the rest of its merging pipeline fixed.
+Coverage 기반 Anchor Token 선택이 Token Merging 과정의 정보 손실을 줄이고 실제 VLM 추론 성능을 개선하는지 검증한 개인 연구다. **TinyLLaVA 1.4B**에 RESTORE를 이식하고, 공통 병합 경로에서 Anchor 선택 기준의 효과를 비교했다.
 
-## Key findings
+## 핵심 결과
 
-| Token budget | Coverage relative to Full | Observed gains in the prespecified primary comparisons |
+| 토큰 예산 | Coverage의 Full 대비 평균 상대 성능 | 사전 지정 주 비교에서 관측된 차이 |
 |---|---:|---|
-| **64** | **93.68%** | +5.14 pp vs RESTORE-Code, +6.11 pp vs RESTORE-Paper |
-| **128** | **95.68%** | +4.67 pp vs RESTORE-Code, +2.73 pp vs RESTORE-Paper |
+| **64** | **93.68%** | RESTORE-Code 대비 +5.14%p, RESTORE-Paper 대비 +6.11%p |
+| **128** | **95.68%** | RESTORE-Code 대비 +4.67%p, RESTORE-Paper 대비 +2.73%p |
 
-- **Inference.** Three of four primary comparisons were significant after Holm correction. The K128 comparison with RESTORE-Paper had adjusted p = 0.05299.
-- **Feature preservation.** Mean reconstruction error fell by **24.2–28.0%** across the four comparisons. It decreased for **679 of 679 images in each comparison**.
-- **Trade-offs.** Actual-size Weighted Hausdorff distance increased and some rare tokens had higher reconstruction error. Image-level error changes were weakly associated with answer-score changes.
+- **추론 성능.** 주 비교 4개 중 3개가 Holm 보정 후 유의했다. K128의 RESTORE-Paper 대비 보정 p는 0.05299였다.
+- **특징 보존.** 네 비교에서 평균 재구성 오차가 **24.2~28.0%** 줄었다. **각 비교의 679장 전체**에서 오차가 감소했다.
+- **상충 관계.** 실제 그룹 크기를 가중에 쓴 Weighted Hausdorff 거리는 늘었다. 일부 희소 특징의 오차도 증가했다. 이미지별 오차 변화와 응답 점수 변화의 상관은 약했다.
 
-The headline percentages average the three benchmark scores relative to Full. The gains are percentage-point differences in that average.
+93.68%와 95.68%는 각 벤치마크 점수의 Full 대비 비율을 평균한 값이다. 비교 차이는 이 평균의 절대 차이를 %p로 표시했다.
 
-## Research motivation
+## 연구 동기
 
-RESTORE ranks candidates by **representativeness × discriminativeness**. Representativeness sums a candidate's cosine similarity with the candidate pool. Discriminativeness discounts a candidate with a close neighbor in the selected comparison direction. MMTok's coverage objective instead measures how well a *set* of selected anchors covers the pool. This study extends the vision-only coverage used in an earlier pruning project to merging. It asks whether better coverage preserves more feature information and whether those changes carry through to task performance. [Prior pruning project](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) · [MMTok](https://arxiv.org/abs/2508.18264v2)
+RESTORE의 **Representativeness × Discriminativeness**는 각 후보 Token에 점수를 매긴다. Representativeness(대표성)는 전체 후보와의 Cosine Similarity를 더하고, Discriminativeness(구별성)는 비교 대상 중 유사한 이웃이 가까울수록 낮아진다. MMTok의 **Coverage**는 선택한 Anchor 집합이 후보 전체를 얼마나 대표하는지 평가한다. 이전 Visual Token Pruning 연구의 Vision–Vision Coverage를 Token Merging에 적용해 정보 손실 감소와 실제 과제 성능 개선을 각각 검증했다. [이전 개인 연구](https://github.com/dongeunk/VLM-Pruning-Sensitivity-Coverage) · [MMTok](https://arxiv.org/abs/2508.18264v2)
 
-## Methodology
+## 방법
 
-![K64 merging pipeline](figures/refined/en/01_pipeline.png)
+![K64 시각 토큰 병합 과정](figures/refined/ko/01_pipeline.png)
 
-At K64, DivPrune retains 32 of the 576 tokens directly. The pool contains the remaining 544 candidates, **including** the 32 that become anchors. The other **512** candidates are assigned using raw cosine. Merging yields 32 representatives, giving 64 output tokens with the directly retained set. Each anchor stays in its own group. In M2–M4, initial pruning, budgets, Anchor counts, assignments, weighted averaging, position retention and attention calibration use the same rules.
+K64에서는 576개 중 32개를 DivPrune으로 직접 보존한다. 나머지 544개가 후보 집합이며 **선택되는 Anchor 32개도 여기에 포함된다.** 나머지 **512개**는 Raw Cosine Similarity를 기준으로 Anchor에 배정(Assignment)된다. Weighted Average로 병합하면 직접 보존 Token 32개와 병합 Token 32개가 남는다. Anchor는 자기 그룹에 속한다. M2~M4에서 초기 Pruning, Token 예산 배분, Anchor 개수, Assignment, Weighted Average, Position Retention, Attention Calibration의 규칙을 공유한다.
 
-| Arm | Method | Selection rule |
+| 조건 | 방법 | 선택 규칙 |
 |---|---|---|
-| M0 | Full | Keep all 576 tokens |
-| M1 | DivPrune | Retain K tokens using DivPrune |
-| M2 | RESTORE-Code | Rank by R × D with comparisons against lower representativeness, Rⱼ < Rᵢ |
-| M3 | RESTORE-Paper | Rank by R × D with Equation (6)'s direction, Rⱼ > Rᵢ |
-| M4 | RESTORE-Coverage | Greedily add anchors with the largest gain in mean row-wise softmax coverage |
+| M0 | Full | 전체 576개 유지 |
+| M1 | DivPrune | DivPrune으로 K개 보존 |
+| M2 | RESTORE-Code | Rⱼ < Rᵢ인 후보와 비교한 R × D |
+| M3 | RESTORE-Paper | 논문 식 (6)의 Rⱼ > Rᵢ 방향으로 비교한 R × D |
+| M4 | RESTORE-Coverage | 행별 softmax의 평균 Coverage 한계 이득이 가장 큰 Anchor 추가 |
 
-![RESTORE comparison masks and the Coverage rule](figures/refined/en/02_selectors.png)
+![RESTORE 비교 마스크와 Coverage 선택](figures/refined/ko/02_selectors.png)
 
-The M2 direction follows the pinned public code. M3 is this study's implementation of the paper direction, with an explicit D = 1 for empty comparison rows. The authors' original run code and intent were not verified. [Equations, ties and edge cases](docs/METHOD.md) · [Official RESTORE commit](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e)
+M2는 고정 공개 코드의 방향을 따랐다. M3는 논문 방향을 적용한 별도 구현이며, 빈 비교 집합은 D=1로 정했다. 저자의 의도와 실제 논문 실행에 사용된 코드는 확인하지 못했다. [수식·동률·예외 처리](docs/METHOD.md) · [공식 RESTORE Commit](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e)
 
-## Experimental setup and main results
+## 실험 설정과 성능
 
-**679 images · 1,074 questions · 9,666 conditions.** The fixed cohort comprised a COCO-based POPE-style subset (79 images / 474 questions), GQA (300 / 300), and TextVQA (300 / 300). The study used TinyLLaVA 1.4B, FP16 inference, FP32 Anchor scores, batch size 1, seed 42 and GTX 1660 SUPER 6GB. [Settings and checkpoint pin](configs/experiment.json)
+**679장 · 1,074문항 · 9,666조건.** COCO 기반 POPE-style 부분집합(79장 / 474문항), GQA(300 / 300), TextVQA(300 / 300)를 사용했다. TinyLLaVA 1.4B, FP16 추론, FP32 Anchor 점수, batch 1, seed 42, GTX 1660 SUPER 6GB 조건이다. [체크포인트와 전체 설정](configs/experiment.json)
 
-| Method | K | POPE-style F1 (%) | GQA Acc. (%) | TextVQA Acc. (%) | Avg. relative to Full (%) |
+| 방법 | K | POPE-style F1 (%) | GQA 정확도 (%) | TextVQA 정확도 (%) | Full 대비 평균 상대 성능 (%) |
 |---|---:|---:|---:|---:|---:|
 | M0 Full | 576 | 75.20 | 66.67 | 43.73 | 100.00 |
 | M1 DivPrune | 64 | 70.96 | 58.00 | 31.50 | 84.46 |
@@ -55,27 +55,27 @@ The M2 direction follows the pinned public code. M3 is this study's implementati
 | M3 RESTORE-Paper | 128 | 70.66 | 66.33 | 37.33 | 92.94 |
 | **M4 RESTORE-Coverage** | **128** | **71.30** | **66.00** | **40.77** | **95.68** |
 
-![Full-relative score by token budget](figures/refined/en/03_relative.png)
+![예산별 Full 대비 평균 상대 성능](figures/refined/ko/03_relative.png)
 
-![Absolute benchmark scores](figures/refined/en/04_benchmarks.png)
+![벤치마크별 절대 점수](figures/refined/ko/04_benchmarks.png)
 
-[Scores with intervals](results/scores.csv) · [Statistics and POPE diagnostic](docs/RESULTS.md)
+[점수와 신뢰구간](results/scores.csv) · [통계와 POPE 세부 분석](docs/RESULTS.md)
 
-## Statistical and feature analysis
+## 통계 및 특징 보존
 
-The study uses 10,000 paired image bootstrap draws and a two-sided paired permutation test. Holm correction was applied separately to four primary and 12 secondary comparisons. Of the secondary comparisons, only **K64 TextVQA M4 vs M2** was significant after correction (+5.53 pp). On the POPE-style subset, Coverage had high recall and a much lower specificity than Full. Positive-response bias makes F1 alone insufficient for interpreting hallucination suppression. [Paired tests, CIs and POPE breakdown](docs/RESULTS.md)
+이미지 단위 Paired Bootstrap 10,000회와 양측 Paired Permutation Test을 사용했다. Holm 보정은 주 비교 4개와 보조 비교 12개에 각각 적용했다. 보조 비교 중 유의한 것은 **K64 TextVQA의 M4−M2**(+5.53%p)였다. POPE-style에서는 Coverage의 Recall이 높았지만 Specificity가 Full보다 낮았다. Yes에 치우친 응답을 고려하면 F1 하나로 환각 억제를 해석하기 어렵다. [신뢰구간과 p값, POPE 세부 지표](docs/RESULTS.md)
 
-![Mean cosine reconstruction error](figures/refined/en/05_mean_error.png)
+![평균 cosine 재구성 오차](figures/refined/ko/05_mean_error.png)
 
-Actual-size Weighted Hausdorff distance increased. The direction reversed when the same representatives were evaluated with every group size fixed to 1 or 576/K. The largest absolute Spearman correlation between changes in mean reconstruction error and answer score across the four **pooled 679-image** comparisons was **0.042**. [Tail errors, rare features, correlations and size weighting](docs/RESULTS.md)
+실제 그룹 크기를 사용한 Weighted Hausdorff Distance는 증가했고, 같은 병합 특징의 그룹 크기를 1이나 576/K로 고정하면 방향이 반전됐다. 네 비교에서 **679장 통합 분석**의 평균 재구성 오차 변화와 응답 점수 변화 간 Spearman 절댓값은 최대 **0.042**였다. [꼬리 오차, 희소 특징, 상관 및 분모 진단](docs/RESULTS.md)
 
-## Inference efficiency and limitations
+## 추론 효율과 한계
 
-Independent median end-to-end latency was **5,127 ms** for Full and **2,059 / 2,548 ms** for Coverage at K64 / K128. This comparison measures the entire token reduction path. Coverage Anchor selection takes longer than the two RESTORE selection rules in the timing probe.
+독립 요청 E2E 중앙값은 Full **5,127 ms**, Coverage K64 **2,059 ms**, K128 **2,548 ms**였다. 이는 토큰 축소 경로 전체의 차이이며, Anchor 선택 단계만 보면 Coverage가 두 RESTORE 선택 방식보다 오래 걸렸다.
 
-The evidence covers one checkpoint and a fixed cohort, including a local COCO-based POPE-style subset. The study did not directly reproduce RESTORE's original model runs, establish the causal role of rare features, isolate SDPA's internal calibration overhead, or verify cross-model and video/VLA generalization. [Efficiency and limitations](docs/RESULTS.md)
+결과는 단일 체크포인트와 고정 평가 표본에 한정된다. COCO 기반 POPE-style은 공식 전체 데이터셋과 범위가 다르다. RESTORE 저자의 원래 모델 실행, 희소 특징의 인과적 중요도, SDPA 내부 보정 비용, 다른 모델·Video·VLA로의 일반화는 확인하지 못했다. [효율과 한계](docs/RESULTS.md)
 
-## Reproduction
+## 재현
 
 ~~~bash
 python -B -m scripts.quick_start
@@ -83,8 +83,8 @@ python -B -m unittest discover -s tests -v
 python -B -m scripts.verify_results
 ~~~
 
-Quick Start uses synthetic CPU data and requires no model or dataset. The published aggregate tables reproduce score arithmetic, observed deltas and Holm adjustments. The full bootstrap and permutation trace requires separately authorized paired blocks. Independent end-to-end GPU reproduction remains unverified. [Reproduction levels and general aggregation](docs/REPRODUCE.md)
+Quick Start는 합성 특징만 사용하는 CPU 예제다. 공개 집계 CSV에서 성능·차이·Holm 보정을 검산할 수 있다. 전체 Paired Bootstrap·Permutation Test을 재현하려면 권한을 확보한 이미지별 대응 자료를 별도로 준비해야 한다. 별도 환경의 전체 GPU 재현은 미검증이다. [재현 범위와 일반 집계](docs/REPRODUCE.md)
 
-## References and acknowledgments
+## 참고 및 출처
 
-[RESTORE paper](https://arxiv.org/abs/2606.01711v2) · [Pinned RESTORE code](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e) · [MMTok paper](https://arxiv.org/abs/2508.18264v2) · [Pinned MMTok code](https://github.com/Ironieser/MMTok/tree/8e2686836ed5bbe05d064f1d1c20e50c73c70b94) · [License and attribution](THIRD_PARTY_NOTICES.md)
+[RESTORE 논문](https://arxiv.org/abs/2606.01711v2) · [고정 RESTORE 코드](https://github.com/cvlab-yonsei/RESTORE/tree/38b952518ca5aa8f2e6e3770796cff8c7d32258e) · [MMTok 논문](https://arxiv.org/abs/2508.18264v2) · [고정 MMTok 코드](https://github.com/Ironieser/MMTok/tree/8e2686836ed5bbe05d064f1d1c20e50c73c70b94) · [라이선스 및 고지](THIRD_PARTY_NOTICES.md)
