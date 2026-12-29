@@ -1,31 +1,31 @@
-# Results and interpretation
+# 실험 결과 및 해석
 
-[Overview](../README.md) · [Method](METHOD.md) · [Reproduction](REPRODUCE.md)
+[연구 개요](../README.md) · [연구 방법](METHOD.md) · [재현 안내](REPRODUCE.md)
 
-TinyLLaVA 1.4B, one fixed cohort, **679 images / 1,074 questions / 9,666 inference conditions**. All comparisons preserve the archived experimental settings. [Main scores](../results/scores.csv) · [Plots by benchmark](../figures/refined/en/04_benchmarks.png)
+TinyLLaVA 1.4B를 사용하여 고정 평가 표본 **679장 / 1,074문항 / 9,666개 추론 조건**을 비교했다. 모든 비교에서 기존 실험 설정을 동일하게 유지했다. [전체 점수](../results/scores.csv) · [벤치마크별 성능 그래프](../figures/refined/ko/04_benchmarks.png)
 
-## Statistical analysis
+## 통계 분석
 
-The primary metric is the average of the three benchmark-wise score ratios to Full, expressed as a percentage. Differences use the unrounded scores and are reported in percentage points. Paired Bootstrap draws sample images separately within each benchmark, **10,000** times with seed 42. All six questions belonging to a POPE-style image travel together. The Full denominator is recalculated in each Bootstrap replicate.
+주 평가 지표는 세 벤치마크 각각의 Full 대비 점수 비율을 동일 가중 평균한 백분율이다. 비교 차이는 반올림하지 않은 점수로 계산한 후 %p 단위로 표시한다. Paired Bootstrap은 벤치마크별로 이미지를 단위로 재표집하며, seed 42로 **10,000회** 실시했다. POPE-style의 경우 동일 이미지의 6문항을 하나의 블록으로 함께 재표집한다. 각 Bootstrap 반복에서 Full 분모도 다시 계산했다.
 
-The **two-sided paired permutation test** exchanges the two conditions' outcomes within each image block and computes a null distribution of the same difference using 10,000 permutations. Holm adjustment is applied separately to the **four primary** and **12 benchmark-level secondary** comparisons. The individual 95% Bootstrap interval estimates uncertainty for a single contrast; the adjusted permutation p-value governs the prespecified multiplicity decision.
+**양측 Paired Permutation Test**는 각 이미지 블록 내에서 두 조건의 결과를 교환하고 동일한 차이 지표를 계산하는 방식으로 10,000회의 순열을 통해 귀무분포를 생성한다. Holm 보정은 **주 비교 4개**와 **벤치마크별 보조 비교 12개**에 각각 적용했다. 개별 95% Bootstrap 신뢰구간은 단일 비교의 불확실성을 나타내며, 사전 지정된 다중 비교 검정의 유의성 판정에는 Holm 보정된 Permutation Test의 p값을 사용했다.
 
-| K | Comparison | Difference (pp) | Individual 95% CI | Raw p | Holm p |
+| K | 비교 | 차이 (%p) | 개별 95% CI | 원 p값 | Holm p값 |
 |---:|---|---:|---|---:|---:|
 | 64 | M4−M2 | +5.136 | [2.025, 8.275] | 0.00130 | **0.00270** |
 | 64 | M4−M3 | +6.110 | [2.900, 9.384] | 0.00020 | **0.00080** |
 | 128 | M4−M2 | +4.667 | [1.969, 7.375] | 0.00090 | **0.00270** |
 | 128 | M4−M3 | +2.734 | [0.052, 5.526] | 0.05299 | 0.05299 |
 
-Three primary comparisons passed the Holm-adjusted 0.05 threshold. The K128 M4−M3 individual interval excludes zero, while the adjusted permutation p-value is 0.05299. The **only** significant benchmark-level adjusted comparison was **K64 TextVQA M4−M2** (+5.533 pp, Holm p = 0.0240). At K128, for example, GQA was 66.00% for M4 and 66.33% for M3. [Unrounded comparisons](../results/paired_tests.csv)
+주 비교 4개 중 3개가 Holm 보정 후 0.05 수준에서 유의했다. K128의 M4−M3는 개별 신뢰구간에 0을 포함하지 않았지만 보정 p값은 0.05299였다. 벤치마크별 보조 검정 중 보정 후 유의한 비교는 **K64 TextVQA M4−M2** (+5.533%p, Holm p = 0.0240)뿐이었다. 예를 들어 K128의 GQA 성능은 M4가 66.00%, M3가 66.33%였다. [반올림 전 비교 결과](../results/paired_tests.csv)
 
-![Primary contrasts and individual CIs](../figures/refined/en/06_statistics.png)
+![주 비교의 대응 차이와 개별 95% 신뢰구간](../figures/refined/ko/06_statistics.png)
 
-## POPE-style diagnostics
+## POPE-style 세부 분석
 
-This is a COCO-based **POPE-style subset**, with 237 Yes and 237 No ground-truth labels. All metrics are percentages except counts. Specificity is TN/(TN+FP), and Yes ratio is (TP+FP)/474.
+COCO 기반 **POPE-style 부분집합**으로, Yes 정답 237개와 No 정답 237개를 포함한다. 표의 지표 중 문항 수 및 혼동행렬을 제외한 값은 백분율이다. Specificity는 TN/(TN+FP), Yes 응답 비율은 (TP+FP)/474로 계산한다.
 
-| Arm | Accuracy | Precision | Recall | F1 | Specificity | Yes ratio | TP | FP | FN | TN | Strict parse failures |
+| 조건 | Accuracy | Precision | Recall | F1 | Specificity | Yes 비율 | TP | FP | FN | TN | 엄격 파싱 실패 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | M0 | 67.30 | 60.57 | 99.16 | 75.20 | 35.44 | 81.86 | 235 | 153 | 2 | 84 | 0 |
 | M1-64 | 59.07 | 54.99 | 100.00 | 70.96 | 18.14 | 90.93 | 237 | 194 | 0 | 43 | 5 |
@@ -37,17 +37,17 @@ This is a COCO-based **POPE-style subset**, with 237 Yes and 237 No ground-truth
 | M3-128 | 58.65 | 54.76 | 99.58 | 70.66 | 17.72 | 90.93 | 236 | 195 | 1 | 42 | 0 |
 | M4-128 | 59.92 | 55.53 | 99.58 | 71.30 | 20.25 | 89.66 | 236 | 189 | 1 | 48 | 0 |
 
-The theoretical Always-Yes rule would produce TP=237, FP=237, FN=0, TN=0. Its F1 is **66.67%**, accuracy 50%, specificity 0% and Yes ratio 100%. This is a calculation for the balanced cohort. Coverage's F1 (70.12% / 71.30%) sits above this reference, alongside 92.62% / 89.66% Yes rates and 14.77% / 20.25% specificities. Full also tends to answer Yes, with an 81.86% Yes ratio. F1 alone understates the differences in negative-label discrimination and does not settle whether hallucinations were suppressed.
+모든 질문에 Yes로 답하는 이론적인 Always-Yes 기준은 TP=237, FP=237, FN=0, TN=0이다. F1은 **66.67%**, Accuracy는 50%, Specificity는 0%, Yes 비율은 100%다. 이는 균형 평가 표본에 대한 계산값이며 별도의 모델 추론 결과는 아니다. Coverage의 F1(70.12% / 71.30%)은 이 기준보다 높지만, Yes 응답 비율은 92.62% / 89.66%이고 Specificity는 14.77% / 20.25%로 낮다. Full도 Yes 비율이 81.86%로 편향된 응답 경향을 보인다. F1만으로는 No 정답을 구별하는 능력의 차이를 충분히 반영하기 어려우며 환각 억제 여부를 확정할 수 없다.
 
-The archived scoring heuristic reads the first period-delimited segment, removes commas, and assigns No when a space-delimited token is exactly one of “No”, “no” or “not”. It assigns Yes otherwise. The separate strict Yes/No parser recorded six failures (five for M1 K64 and one for M1 K128). All remained in the heuristic totals. For TextVQA the existing EvalAI answer normalization is applied to the response and ten references before the VQA consensus score. Four nonempty outputs normalized to blank and remained in scoring. These diagnostics preserve the recorded evaluation rules. [POPE confusion and rate CSV](../results/pope_diagnostics.csv)
+기존 평가 Heuristic은 마침표로 구분한 첫 문장을 가져와 쉼표를 제거한 뒤, 공백으로 구분한 Token 중 “No”, “no”, “not”과 정확히 일치하는 것이 있으면 No로 평가하며 그렇지 않으면 Yes로 평가한다. 별도의 엄격한 Yes/No Parser에서는 6건(M1 K64 5건, M1 K128 1건)이 실패했다. 이 응답들도 기존 Heuristic의 집계에 모두 포함된다. TextVQA는 기존 EvalAI Answer Normalization을 응답 및 10개의 정답에 적용한 뒤 VQA Consensus Score를 계산한다. 비어 있지 않았던 응답 4건이 정규화 후 빈 문자열이 되었으며 점수 계산에 그대로 포함했다. 이번 분석에서 기존 평가 규칙은 변경하지 않았다. [POPE 혼동행렬 및 지표 CSV](../results/pope_diagnostics.csv)
 
-![POPE-style scores and response bias](../figures/refined/en/10_pope.png)
+![POPE-style 성능과 Yes 응답 편향](../figures/refined/ko/10_pope.png)
 
-## Feature preservation, rare features and overlap
+## 특징 보존, 희소 특징 및 Anchor 중복도
 
-Reconstruction error is cosine distance to the merged feature actually assigned to each original token. Mean, P95 and P99 are computed per image, then averaged over 679 images. Rare tokens are the 5% of candidates with the lowest nearest-neighbor cosine after excluding self. Group-size Gini summarizes the concentration of sizes among merged groups. Lower Gini means a more even size distribution.
+재구성 오차(Reconstruction Error)는 각 원본 Token과 실제 배정된 병합 Feature 간의 Cosine Distance다. 평균, P95, P99를 이미지별로 계산한 뒤 679장에 대해 평균했다. 희소 Token(Rare Token)은 자기 자신을 제외했을 때 최근접 이웃과의 Cosine Similarity가 가장 낮은 하위 5% 후보로 정의한다. Group-size Gini는 병합 그룹 간 Size의 집중도를 나타내며, 낮을수록 Size가 고르게 분포함을 의미한다.
 
-| K | Arm | Mean | P95 | P99 | Group-size Gini | Rare mean | Weighted Hausdorff |
+| K | 조건 | 평균 오차 | P95 | P99 | Group-size Gini | 희소 특징 평균 오차 | Weighted Hausdorff |
 |---:|---|---:|---:|---:|---:|---:|---:|
 | 64 | M2 | 0.134921 | 0.375055 | 0.574999 | 0.533390 | 0.230422 | 0.008225 |
 | 64 | M3 | 0.128412 | 0.327623 | 0.486461 | 0.572037 | 0.208453 | 0.007731 |
@@ -56,28 +56,28 @@ Reconstruction error is cosine distance to the merged feature actually assigned 
 | 128 | M3 | 0.077887 | 0.221242 | 0.372830 | 0.603109 | 0.099834 | 0.008311 |
 | 128 | M4 | 0.059025 | 0.166017 | 0.219520 | 0.540594 | 0.127518 | 0.009003 |
 
-Mean error fell by **24.2–28.0%** with M4, and all four mean-error contrasts are **679 improved / 0 tied / 0 worsened**. Both tail summaries and group-size Gini fell on average, while rare-token outcomes differed. For K128 M4−M2, 463 images had lower common-feature error and higher rare-feature error. Rare tokens are defined in feature space; the analysis does not establish that they caused an answer to change.
+M4의 평균 재구성 오차는 **24.2~28.0%** 감소했으며, 네 가지 평균 오차 비교에서 모두 **679장 개선 / 0장 동률 / 0장 악화**를 기록했다. P95·P99 및 Group-size Gini도 평균적으로 감소했지만 희소 Token의 결과는 달랐다. K128의 M4−M2 비교에서는 463장에서 일반 특징 오차가 감소하는 동시에 희소 특징 오차가 증가했다. 희소 Token은 Feature Space에서 정의되므로 특정 Token의 오차가 실제 응답 변화를 일으켰다고 결론 내릴 수 없다.
 
-Anchor overlap is measured within the matched image and budget. Mean Jaccard for M4−M2 was 0.0214 at K64 and 0.0941 at K128. For M4−M3 it was 0.0169 and 0.0579. [Image-averaged errors](../results/feature_preservation_summary.csv) · [Paired differences, 95% CIs and counts](../results/feature_preservation_comparisons.csv) · [Anchor overlap](../results/anchor_overlap_summary.csv) · [Rare groups](../results/rare_groups.csv)
+Anchor 중복도는 같은 이미지와 Token 예산 내에서 측정했다. 평균 Jaccard Similarity는 M4−M2의 경우 K64 0.0214, K128 0.0941이었고, M4−M3는 각각 0.0169, 0.0579였다. [이미지별 오차의 평균](../results/feature_preservation_summary.csv) · [대응 차이, 95% CI 및 이미지 수](../results/feature_preservation_comparisons.csv) · [Anchor 중복도](../results/anchor_overlap_summary.csv) · [희소 특징 집계](../results/rare_groups.csv)
 
-![All-feature and rare-feature error changes](../figures/refined/en/07_rare.png)
+![전체 특징과 희소 특징의 오차 변화](../figures/refined/ko/07_rare.png)
 
-### Error–performance association
+### 정보 보존과 실제 추론 성능의 상관관계
 
-The largest absolute Spearman correlation for **mean reconstruction error change** versus answer-score change is 0.042 across the four **pooled 679-image** comparisons. Comparing either baseline to M4 separately by benchmark produces different coefficients. For example, the K128 M4−M3 POPE-style subset gives ρ = −0.226 over 79 images. These subgroup results are descriptive.
+평균 재구성 오차 변화와 응답 점수 변화의 Spearman 상관계수 절댓값은 **679장 통합 분석**의 네 비교에서 최대 0.042였다. 벤치마크를 나누어 M4와 각 Baseline을 비교하면 다른 계수가 나타난다. 예를 들어 K128 M4−M3의 POPE-style 부분집합은 79장에서 ρ = −0.226이었다. 이러한 하위 집단 결과는 기술적·탐색적 분석이다.
 
-In the pooled comparisons **598–626 of 679 images** had no score change. GQA contributes one binary item per image, POPE-style contributes a fraction of six items per image, and TextVQA contributes a discrete consensus score per image. The many tied changes and the differing benchmark score distributions limit interpretation of the pooled ranks. [Pooled and benchmark-level correlations](../results/feature_correlations.csv)
+통합 비교에서는 679장 중 **598~626장**에서 응답 점수 변화가 없었다. GQA는 이미지마다 하나의 이진 평가 점수를, POPE-style은 6문항 중 정답 비율을, TextVQA는 이미지별 이산적인 Consensus Score를 제공한다. 점수 변화의 많은 동률과 벤치마크별로 상이한 점수 분포는 통합 순위 상관관계의 해석을 제한한다. [통합 및 벤치마크별 상관계수](../results/feature_correlations.csv)
 
-## Weighted Hausdorff sensitivity
+## Weighted Hausdorff의 Size 보정 민감도
 
-Actual-size Weighted Hausdorff rose by **2.08–8.61%** in the four contrasts. The principal H2 verdict, **Not Supported**, is unchanged. Dividing every pairwise distance by the same 576/K scales unweighted Hausdorff uniformly within K. With either that shared denominator or sizes fixed to 1, all four contrasts favor Coverage. The same representatives were used throughout the denominator diagnostic. This reversal shows sensitivity to size weighting and does not isolate which feature changes caused downstream errors. [Denominator diagnostic](../results/hausdorff_sensitivity.csv) · [Archived hypothesis verdicts](../results/hypotheses.csv)
+실제 그룹 Size를 적용한 Weighted Hausdorff Distance는 네 비교에서 **2.08~8.61%** 증가했다. 따라서 H2의 기존 판정인 **Not Supported**를 유지한다. 각 쌍의 거리를 동일한 576/K로 나누면 해당 K에서 가중하지 않은 Hausdorff Distance가 일정한 비율로 축소된다. 이 공통 분모를 사용하거나 모든 Size를 1로 고정한 경우에는 네 비교 모두 Coverage의 거리가 더 작았다. 분모 진단에서는 동일한 병합 대표 Feature를 사용했다. 이 방향 반전은 Size 보정에 대한 지표의 민감도를 보여주며, 어떤 Feature의 변화가 실제 응답 오류를 유발했는지는 확인하지 못했다. [분모 진단](../results/hausdorff_sensitivity.csv) · [기존 가설 판정](../results/hypotheses.csv)
 
-![Weighted and fixed-denominator Hausdorff comparisons](../figures/refined/en/08_hausdorff.png)
+![실제 Size 가중 및 고정 분모 Hausdorff 비교](../figures/refined/ko/08_hausdorff.png)
 
-## Inference efficiency and limitations
+## 추론 효율 및 연구 한계
 
-In a warmed, uncached GTX 1660 SUPER probe with three images per benchmark, independent median end-to-end times were **5,127 ms** for Full and **2,059 / 2,548 ms** for M4 at K64 / K128. These are **2.49× / 2.01×** speedups for the complete token reduction path. Coverage Anchor selection took 5.92 / 10.69 ms, versus around 1.1 ms for M2 and M3. The probe does not isolate SDPA's internal Calibration overhead. [Probe summary](../results/efficiency_probe_summary.csv)
+GTX 1660 SUPER에서 Warm-up 이후 이미지 Cache를 사용하지 않고 벤치마크별 3장을 대상으로 측정한 결과, 독립 요청 End-to-End 지연시간의 중앙값은 Full **5,127 ms**, M4 K64 **2,059 ms**, K128 **2,548 ms**였다. 전체 Token 축소 경로의 속도 향상은 각각 **2.49배 / 2.01배**였다. Coverage의 Anchor 선택 자체는 5.92 / 10.69 ms로, M2와 M3의 약 1.1 ms보다 오래 걸렸다. SDPA 내부 Calibration의 추가 비용은 이 측정에서 별도로 분리하지 않았다. [추론 효율 측정 요약](../results/efficiency_probe_summary.csv)
 
-![End-to-end and Anchor selection timing](../figures/refined/en/09_latency.png)
+![End-to-End 지연시간 및 Anchor 선택 시간](../figures/refined/ko/09_latency.png)
 
-The findings concern one TinyLLaVA checkpoint and a fixed evaluation cohort. Cross-model, video and VLA generalization, a direct reproduction of the original RESTORE model runs, and the causal role of rare features in specific answers remain unverified. Archived plots remain in the repository. The refreshed figures use the current aggregate CSV filenames.
+본 연구는 단일 TinyLLaVA 체크포인트 및 고정 평가 표본에 한정된다. 다른 모델, Video, VLA로의 일반화, RESTORE 논문의 원래 모델 실험에 대한 직접 재현, 희소 특징과 특정 응답 변화 사이의 인과관계는 확인하지 못했다. 기존 그래프는 저장소에 보존하며 개선된 그래프는 현재 공개된 집계 CSV의 파일명을 참조한다.
